@@ -1,0 +1,53 @@
+name: SPNV Vergabe-Monitor
+
+on:
+  schedule:
+    # Jeden Montag um 07:00 Uhr (UTC = 08:00 MEZ / 09:00 MESZ)
+    - cron: "0 7 * * 1"
+  workflow_dispatch:   # Manueller Start per Knopfdruck möglich
+
+jobs:
+  scan:
+    name: Websites scannen & E-Mail senden
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Repository auschecken (enthält scraper.py, requirements.txt, state.json)
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      # 2. State-Datei aus dem vorherigen Lauf wiederherstellen (Cache)
+      - name: State-Cache laden
+        uses: actions/cache@v4
+        with:
+          path: state.json
+          key: spnv-state-${{ runner.os }}
+          restore-keys: spnv-state-
+
+      # 3. Python einrichten
+      - name: Python 3.12 einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      # 4. Abhängigkeiten installieren
+      - name: Abhängigkeiten installieren
+        run: pip install -r requirements.txt
+
+      # 5. Scraper ausführen (Secrets aus GitHub → Settings → Secrets)
+      - name: Scraper ausführen
+        env:
+          SMTP_HOST:    ${{ secrets.SMTP_HOST }}
+          SMTP_PORT:    ${{ secrets.SMTP_PORT }}
+          SMTP_USER:    ${{ secrets.SMTP_USER }}
+          SMTP_PASS:    ${{ secrets.SMTP_PASS }}
+          NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
+        run: python scraper.py
+
+      # 6. Aktualisierte state.json zurück ins Repository commiten
+      - name: State-Datei speichern
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "chore: state.json aktualisiert [skip ci]"
+          file_pattern: state.json
